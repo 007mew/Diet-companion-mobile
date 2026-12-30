@@ -4,6 +4,7 @@ import '../data/default_plan_data.dart';
 import '../models/recomp_models.dart';
 import '../state/recomp_controller.dart';
 import '../theme/balance_bite_theme.dart';
+import '../widgets/cinematic_motion.dart';
 
 class ExerciseTab extends StatefulWidget {
   final RecompController controller;
@@ -19,10 +20,9 @@ class _ExerciseTabState extends State<ExerciseTab> {
   int _remainingSeconds = 0;
   String _activeTimerLabel = '';
 
-  final _activityNameCtrl = TextEditingController(text: 'Outdoor Walk');
-  final _durationCtrl = TextEditingController(text: '35');
-  final _distanceCtrl = TextEditingController(text: '2.8');
-  final _paceCtrl = TextEditingController(text: 'Brisk • 0% incline');
+  final _durationCtrl = TextEditingController();
+  final _distanceCtrl = TextEditingController();
+  final _inclineCtrl = TextEditingController();
 
   final Map<String, TextEditingController> _loadCtrls = {};
   final Map<String, TextEditingController> _repsCtrls = {};
@@ -30,10 +30,9 @@ class _ExerciseTabState extends State<ExerciseTab> {
   @override
   void dispose() {
     _timer?.cancel();
-    _activityNameCtrl.dispose();
     _durationCtrl.dispose();
     _distanceCtrl.dispose();
-    _paceCtrl.dispose();
+    _inclineCtrl.dispose();
     for (final c in _loadCtrls.values) {
       c.dispose();
     }
@@ -88,22 +87,137 @@ class _ExerciseTabState extends State<ExerciseTab> {
     });
   }
 
-  void _saveCardio() {
-    final name = _activityNameCtrl.text.trim();
+  void _saveWalkAndCardio({String activityName = 'Outdoor Walk'}) {
     final dur = int.tryParse(_durationCtrl.text.trim()) ?? 0;
     final dist = double.tryParse(_distanceCtrl.text.trim()) ?? 0.0;
-    if (name.isEmpty || dur <= 0) return;
+    if (dur <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter duration in minutes to log')),
+      );
+      return;
+    }
     widget.controller.addCardioEntry(
       CardioLogEntry(
         id: 'cardio_${DateTime.now().millisecondsSinceEpoch}',
-        activityName: name,
+        activityName: activityName,
         durationMin: dur,
         distanceKm: dist,
-        paceOrIncline: _paceCtrl.text.trim(),
+        paceOrIncline: _inclineCtrl.text.trim(),
       ),
     );
+    _durationCtrl.clear();
+    _distanceCtrl.clear();
+    _inclineCtrl.clear();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Logged $name ($dur min)')),
+      SnackBar(content: Text('Logged $activityName • $dur min')),
+    );
+  }
+
+  void _showCustomActivitySheet(BuildContext context) {
+    final nameCtrl = TextEditingController();
+    final durCtrl = TextEditingController(text: _durationCtrl.text);
+    final distCtrl = TextEditingController(text: _distanceCtrl.text);
+    final paceCtrl = TextEditingController(text: _inclineCtrl.text);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          MediaQuery.of(ctx).viewInsets.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Log Activity', style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              children: ['Outdoor Walk', 'Treadmill', 'Cycling', 'Mobility']
+                  .map((preset) => ActionChip(
+                        label: Text(preset),
+                        onPressed: () => nameCtrl.text = preset,
+                      ))
+                  .toList(),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: nameCtrl,
+              style: BalanceBiteTheme.inputTextStyle,
+              decoration: const InputDecoration(
+                labelText: 'Activity Name',
+                hintText: 'e.g. Treadmill Walk',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: durCtrl,
+                    style: BalanceBiteTheme.inputTextStyle,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Duration (min)',
+                      hintText: '35',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: distCtrl,
+                    style: BalanceBiteTheme.inputTextStyle,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Distance (km)',
+                      hintText: '2.8',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: paceCtrl,
+              style: BalanceBiteTheme.inputTextStyle,
+              decoration: const InputDecoration(
+                labelText: 'Incline / Pace / Notes',
+                hintText: 'e.g. 3.0% incline',
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  final name = nameCtrl.text.trim();
+                  final dur = int.tryParse(durCtrl.text.trim()) ?? 0;
+                  final dist = double.tryParse(distCtrl.text.trim()) ?? 0.0;
+                  if (name.isEmpty || dur <= 0) return;
+                  widget.controller.addCardioEntry(
+                    CardioLogEntry(
+                      id: 'cardio_${DateTime.now().millisecondsSinceEpoch}',
+                      activityName: name,
+                      durationMin: dur,
+                      distanceKm: dist,
+                      paceOrIncline: paceCtrl.text.trim(),
+                    ),
+                  );
+                  Navigator.pop(ctx);
+                },
+                child: const Text('Save Activity'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -112,47 +226,73 @@ class _ExerciseTabState extends State<ExerciseTab> {
     final data = widget.controller.data;
     final log = widget.controller.currentDayLog;
     final exercises = DefaultPlanData.exercisesForPhase(data.activePhase);
-    final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final moveColor = BalanceBiteTheme.movementColor(isDark);
+    final hydroColor = BalanceBiteTheme.hydrationColor(isDark);
+    final calColor = BalanceBiteTheme.caloriesColor(isDark);
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          elevation: 0,
-          color: BalanceBiteTheme.cardColor(context),
-          shape: BalanceBiteTheme.cardShape(context),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Training Phase',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<WorkoutPhase>(
-                  value: data.activePhase,
-                  decoration: const InputDecoration(isDense: true),
-                  items: WorkoutPhase.values
-                      .map((p) => DropdownMenuItem(
-                            value: p,
-                            child: Text(p.label),
-                          ))
-                      .toList(),
-                  onChanged: (p) {
-                    if (p != null) widget.controller.setWorkoutPhase(p);
-                  },
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Joint-Flare Protection Mode'),
-                  subtitle: const Text(
-                      'Shows joint-safe swaps for lower-body / knee stress'),
-                  value: data.jointFlareMode,
-                  onChanged: (_) => widget.controller.toggleJointFlareMode(),
-                ),
-              ],
+        StaggeredEntrance(
+          index: 0,
+          child: Card(
+            elevation: 0,
+            color: BalanceBiteTheme.cardColor(context),
+            shape: BalanceBiteTheme.cardShape(context, accent: hydroColor),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Training Phase',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<WorkoutPhase>(
+                    value: data.activePhase,
+                    isExpanded: true,
+                    decoration: const InputDecoration(isDense: true),
+                    selectedItemBuilder: (context) => WorkoutPhase.values
+                        .map((p) => Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                p.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ))
+                        .toList(),
+                    items: WorkoutPhase.values
+                        .map((p) => DropdownMenuItem(
+                              value: p,
+                              child: Text(
+                                p.label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ))
+                        .toList(),
+                    onChanged: (p) {
+                      if (p != null) widget.controller.setWorkoutPhase(p);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: calColor,
+                    title: const Text('Joint-Flare Protection Mode'),
+                    subtitle: const Text(
+                        'Shows joint-safe swaps for lower-body / knee stress'),
+                    value: data.jointFlareMode,
+                    onChanged: (_) => widget.controller.toggleJointFlareMode(),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -161,8 +301,12 @@ class _ExerciseTabState extends State<ExerciseTab> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: cs.primary,
-              borderRadius: BorderRadius.circular(16),
+              gradient: LinearGradient(
+                colors: [hydroColor, moveColor],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Row(
               children: [
@@ -172,7 +316,7 @@ class _ExerciseTabState extends State<ExerciseTab> {
                     children: [
                       Text(
                         _activeTimerLabel,
-                        style: TextStyle(color: cs.onPrimary.withOpacity(0.9)),
+                        style: const TextStyle(color: Colors.white70),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -181,8 +325,8 @@ class _ExerciseTabState extends State<ExerciseTab> {
                             .textTheme
                             .headlineSmall
                             ?.copyWith(
-                              color: cs.onPrimary,
-                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
                             ),
                       ),
                     ],
@@ -197,29 +341,54 @@ class _ExerciseTabState extends State<ExerciseTab> {
           ),
         ],
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.tonalIcon(
-              onPressed: () => _startTimer('5-Min Warm-Up', 300),
-              icon: const Icon(Icons.play_arrow),
-              label: const Text('5m Warm-Up'),
-            ),
-            FilledButton.tonalIcon(
-              onPressed: () => _startTimer('5-Min Cool-Down', 300),
-              icon: const Icon(Icons.self_improvement),
-              label: const Text('5m Cool-Down'),
-            ),
-            FilterChip(
-              label: const Text('Strength Session Complete'),
-              selected: log.strengthDone,
-              onSelected: (_) => widget.controller.toggleStrengthDone(),
-            ),
-          ],
+        StaggeredEntrance(
+          index: 1,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              BouncyTap(
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: calColor.withValues(alpha: 0.16),
+                    foregroundColor: calColor,
+                  ),
+                  onPressed: () => _startTimer('5-Min Warm-Up', 300),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('5m Warm-Up'),
+                ),
+              ),
+              BouncyTap(
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: hydroColor.withValues(alpha: 0.16),
+                    foregroundColor: hydroColor,
+                  ),
+                  onPressed: () => _startTimer('5-Min Cool-Down', 300),
+                  icon: const Icon(Icons.self_improvement_rounded),
+                  label: const Text('5m Cool-Down'),
+                ),
+              ),
+              BouncyTap(
+                child: FilterChip(
+                  label: const Text('Strength Session Complete'),
+                  selected: log.strengthDone,
+                  selectedColor: moveColor.withValues(alpha: 0.22),
+                  onSelected: (_) {
+                    if (!log.strengthDone) {
+                      ConfettiCelebration.burst(context);
+                    }
+                    widget.controller.toggleStrengthDone();
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
-        ...exercises.map((ex) {
+        ...exercises.asMap().entries.map((exEntry) {
+          final exIdx = exEntry.key;
+          final ex = exEntry.value;
           final showAlt = data.jointFlareMode && ex.jointSafeAltAvailable;
           final entry = log.exerciseLogs[ex.id] ?? const ExerciseLogEntry();
           final loadCtrl = _loadControllerFor(ex.id, entry.loadKg);
@@ -227,10 +396,12 @@ class _ExerciseTabState extends State<ExerciseTab> {
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              elevation: 0,
-              color: BalanceBiteTheme.cardColor(context),
-              shape: BalanceBiteTheme.cardShape(context),
+            child: StaggeredEntrance(
+              index: exIdx + 2,
+              child: Card(
+                elevation: 0,
+                color: BalanceBiteTheme.cardColor(context),
+                shape: BalanceBiteTheme.cardShape(context),
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -256,11 +427,17 @@ class _ExerciseTabState extends State<ExerciseTab> {
                             ],
                           ),
                         ),
-                        FilledButton.icon(
-                          onPressed: () => _startTimer(
-                              'Rest: ${ex.name}', ex.restSeconds),
-                          icon: const Icon(Icons.timer_outlined, size: 16),
-                          label: const Text('Start Rest'),
+                        BouncyTap(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: hydroColor,
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: () =>
+                                _startTimer('Rest: ${ex.name}', ex.restSeconds),
+                            icon: const Icon(Icons.timer_outlined, size: 16),
+                            label: const Text('Start Rest'),
+                          ),
                         ),
                       ],
                     ),
@@ -274,6 +451,7 @@ class _ExerciseTabState extends State<ExerciseTab> {
                           FilterChip(
                             label: Text('S$setNo'),
                             selected: entry.completedSets.contains(setNo),
+                            selectedColor: moveColor.withValues(alpha: 0.25),
                             onSelected: (_) => widget.controller
                                 .toggleExerciseSet(ex.id, setNo),
                           ),
@@ -285,6 +463,7 @@ class _ExerciseTabState extends State<ExerciseTab> {
                         Expanded(
                           child: TextField(
                             controller: loadCtrl,
+                            style: BalanceBiteTheme.inputTextStyle,
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
                             decoration: const InputDecoration(
@@ -297,6 +476,7 @@ class _ExerciseTabState extends State<ExerciseTab> {
                         Expanded(
                           child: TextField(
                             controller: repsCtrl,
+                            style: BalanceBiteTheme.inputTextStyle,
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
                               labelText: 'Reps',
@@ -305,24 +485,30 @@ class _ExerciseTabState extends State<ExerciseTab> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        FilledButton.tonal(
-                          onPressed: () {
-                            final load =
-                                double.tryParse(loadCtrl.text.trim()) ?? 0.0;
-                            final reps =
-                                int.tryParse(repsCtrl.text.trim()) ?? 10;
-                            widget.controller.logExerciseLoadReps(
-                              ex.id,
-                              loadKg: load,
-                              reps: reps,
-                            );
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(
-                                      'Logged ${ex.name}: ${load.toStringAsFixed(0)} kg × $reps reps')),
-                            );
-                          },
-                          child: const Text('Log Set'),
+                        BouncyTap(
+                          child: FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: moveColor.withValues(alpha: 0.18),
+                              foregroundColor: moveColor,
+                            ),
+                            onPressed: () {
+                              final load =
+                                  double.tryParse(loadCtrl.text.trim()) ?? 0.0;
+                              final reps =
+                                  int.tryParse(repsCtrl.text.trim()) ?? 10;
+                              widget.controller.logExerciseLoadReps(
+                                ex.id,
+                                loadKg: load,
+                                reps: reps,
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text(
+                                        'Logged ${ex.name}: ${load.toStringAsFixed(0)} kg × $reps reps')),
+                              );
+                            },
+                            child: const Text('Log Set'),
+                          ),
                         ),
                       ],
                     ),
@@ -352,21 +538,32 @@ class _ExerciseTabState extends State<ExerciseTab> {
                 ),
               ),
             ),
+            ),
           );
         }),
         const SizedBox(height: 4),
-        Card(
-          elevation: 0,
-          color: BalanceBiteTheme.cardColor(context),
-          shape: BalanceBiteTheme.cardShape(context),
+        StaggeredEntrance(
+          index: exercises.length + 2,
+          child: Card(
+            elevation: 0,
+            color: BalanceBiteTheme.cardColor(context),
+            shape: BalanceBiteTheme.cardShape(context, accent: moveColor),
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Icon(Icons.directions_walk, color: cs.primary),
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: moveColor.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(Icons.directions_walk_rounded,
+                          color: moveColor, size: 18),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -377,25 +574,32 @@ class _ExerciseTabState extends State<ExerciseTab> {
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
+                    FilledButton.tonalIcon(
+                      onPressed: () => _showCustomActivitySheet(context),
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('Log Activity'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: moveColor.withValues(alpha: 0.18),
+                        foregroundColor: moveColor,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _activityNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Activity (Walk, Treadmill, Cycling...)',
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 14),
                 Row(
                   children: [
                     Expanded(
                       child: TextField(
                         controller: _durationCtrl,
+                        style: BalanceBiteTheme.inputTextStyle,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
-                          labelText: 'Duration (min)',
+                          labelText: 'Duration',
+                          hintText: '35',
+                          helperText: 'min',
                           isDense: true,
                         ),
                       ),
@@ -404,47 +608,88 @@ class _ExerciseTabState extends State<ExerciseTab> {
                     Expanded(
                       child: TextField(
                         controller: _distanceCtrl,
+                        style: BalanceBiteTheme.inputTextStyle,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                         decoration: const InputDecoration(
-                          labelText: 'Distance (km)',
+                          labelText: 'Distance',
+                          hintText: '2.8',
+                          helperText: 'km',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _inclineCtrl,
+                        style: BalanceBiteTheme.inputTextStyle,
+                        decoration: const InputDecoration(
+                          labelText: 'Incline',
+                          hintText: '3.0%',
+                          helperText: 'or pace',
                           isDense: true,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _paceCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Incline / Pace / Notes',
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _saveCardio,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Save Walk & Cardio'),
+                const SizedBox(height: 12),
+                BouncyTap(
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: moveColor,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => _saveWalkAndCardio(),
+                      child: const Text('Save Walk & Cardio'),
+                    ),
                   ),
                 ),
                 if (log.cardioLogs.isNotEmpty) ...[
-                  const Divider(height: 20),
+                  const Divider(height: 22),
                   ...log.cardioLogs.map(
-                    (c) => ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                          '${c.activityName} • ${c.durationMin} min • ${c.distanceKm.toStringAsFixed(1)} km'),
-                      subtitle:
-                          c.paceOrIncline.isEmpty ? null : Text(c.paceOrIncline),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () =>
-                            widget.controller.removeCardioEntry(c.id),
+                    (c) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Logged today • ${c.activityName} • ${c.durationMin} min • ${c.distanceKm.toStringAsFixed(1)} km${c.paceOrIncline.isNotEmpty ? " (${c.paceOrIncline})" : ""}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: BalanceBiteTheme.successContainer,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text(
+                              'Done',
+                              style: TextStyle(
+                                color: BalanceBiteTheme.onSuccessContainer,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove entry',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 28,
+                              minHeight: 28,
+                            ),
+                            icon: const Icon(Icons.close, size: 16),
+                            onPressed: () =>
+                                widget.controller.removeCardioEntry(c.id),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -452,6 +697,7 @@ class _ExerciseTabState extends State<ExerciseTab> {
               ],
             ),
           ),
+        ),
         ),
       ],
     );

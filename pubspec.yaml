@@ -1,5 +1,5 @@
 name: recomp_mobile
-description: Personalized Indian Body Recomposition & Uric-Acid Companion (Android & iOS).
+description: BalanceBite — Indian Body Recomposition & Uric-Acid Companion (Android & iOS).
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -18,3 +18,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: PlaypenSans
+      fonts:
+        - asset: assets/fonts/PlaypenSans.ttf

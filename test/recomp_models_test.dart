@@ -10,11 +10,34 @@ void main() {
     expect(profile.tdee(90.0).round(), 2208);
   });
 
+  test('UserProfile.recommendedTargets recalculates calories, protein, water, steps', () {
+    const profile = UserProfile();
+    final at90 = profile.recommendedTargets(
+      currentWeightKg: 90.0,
+      targetWeightKg: 74.0,
+    );
+    expect(at90.bmrKcal, 1840);
+    expect(at90.tdeeKcal, 2208);
+    expect(at90.calorieTarget, 1810);
+    expect(at90.proteinTargetG, 120);
+    expect(at90.dailyWaterTargetMl, 4000);
+    expect(at90.dailyStepsTarget, 8000);
+
+    final at80 = profile.recommendedTargets(
+      currentWeightKg: 80.0,
+      targetWeightKg: 70.0,
+    );
+    expect(at80.calorieTarget, lessThan(at90.calorieTarget));
+    expect(at80.proteinTargetG, 110);
+    expect(at80.dailyWaterTargetMl, 3500);
+  });
+
   test('RecompAppData round-trips through JSON with BalanceBite logs & custom meals', () {
     const initial = RecompAppData(
       activePhase: WorkoutPhase.phase1,
       jointFlareMode: true,
       darkMode: false,
+      accentColorIndex: 2,
       dailyLogs: {
         '2026-12-30': DailyLog(
           date: '2026-12-30',
@@ -63,6 +86,7 @@ void main() {
     expect(decoded.activePhase, WorkoutPhase.phase1);
     expect(decoded.jointFlareMode, true);
     expect(decoded.darkMode, false);
+    expect(decoded.accentColorIndex, 2);
     expect(decoded.latestWeightKg, 90.0);
     final log = decoded.dailyLogs['2026-12-30'];
     expect(log?.totalWaterMl, 500);
@@ -75,5 +99,26 @@ void main() {
       decoded.customMealsByWeekday[DateTime.monday]?.first.title,
       'Custom Paneer Bowl',
     );
+  });
+
+  test('RecompAppData round-trips customKitchenGuide through JSON', () {
+    const item = KitchenGuideItem(
+      id: 'kg_custom_1',
+      name: 'moong dal chilla',
+      tier: KitchenTier.eatFreely,
+      note: '2 medium (~140g) — clean plant protein with low purine load',
+    );
+    const original = RecompAppData(
+      accentColorIndex: 2,
+      customKitchenGuide: [item],
+    );
+
+    final decoded = RecompAppData.decode(original.encode());
+    expect(decoded.accentColorIndex, 2);
+    expect(decoded.customKitchenGuide, isNotNull);
+    expect(decoded.customKitchenGuide!.length, 1);
+    expect(decoded.customKitchenGuide!.first.name, 'moong dal chilla');
+    expect(decoded.customKitchenGuide!.first.tier, KitchenTier.eatFreely);
+    expect(decoded.customKitchenGuide!.first.effectiveId, 'kg_custom_1');
   });
 }

@@ -30,6 +30,26 @@ enum KitchenTier {
   const KitchenTier(this.label);
 }
 
+class RecommendedTargets {
+  final int calorieTarget;
+  final int proteinTargetG;
+  final int dailyWaterTargetMl;
+  final int dailyStepsTarget;
+  final int bmrKcal;
+  final int tdeeKcal;
+  final int deficitKcal;
+
+  const RecommendedTargets({
+    required this.calorieTarget,
+    required this.proteinTargetG,
+    required this.dailyWaterTargetMl,
+    required this.dailyStepsTarget,
+    required this.bmrKcal,
+    required this.tdeeKcal,
+    required this.deficitKcal,
+  });
+}
+
 class UserProfile {
   final String name;
   final int age;
@@ -42,6 +62,7 @@ class UserProfile {
   final int dailyStepsTarget;
   final int calorieTarget;
   final int proteinTargetG;
+  final bool autoCalculateTargets;
 
   const UserProfile({
     this.name = 'Manish',
@@ -55,6 +76,7 @@ class UserProfile {
     this.dailyStepsTarget = 8000,
     this.calorieTarget = 1850,
     this.proteinTargetG = 120,
+    this.autoCalculateTargets = true,
   });
 
   UserProfile copyWith({
@@ -69,6 +91,7 @@ class UserProfile {
     int? dailyStepsTarget,
     int? calorieTarget,
     int? proteinTargetG,
+    bool? autoCalculateTargets,
   }) {
     return UserProfile(
       name: name ?? this.name,
@@ -82,6 +105,7 @@ class UserProfile {
       dailyStepsTarget: dailyStepsTarget ?? this.dailyStepsTarget,
       calorieTarget: calorieTarget ?? this.calorieTarget,
       proteinTargetG: proteinTargetG ?? this.proteinTargetG,
+      autoCalculateTargets: autoCalculateTargets ?? this.autoCalculateTargets,
     );
   }
 
@@ -92,6 +116,53 @@ class UserProfile {
 
   double tdee(double currentWeightKg) =>
       bmr(currentWeightKg) * activityMultiplier;
+
+  /// Computes uric-acid-safe recomposition targets from current & target weight.
+  RecommendedTargets recommendedTargets({
+    required double currentWeightKg,
+    required double targetWeightKg,
+  }) {
+    final bmrVal = bmr(currentWeightKg).round();
+    final tdeeVal = tdee(currentWeightKg).round();
+    final deltaKg = currentWeightKg - targetWeightKg;
+
+    final int deficit;
+    if (deltaKg > 0.5) {
+      // Steady ~350–450 kcal food deficit avoids ketone-driven uric acid spikes.
+      deficit = deltaKg >= 10.0 ? 400 : 350;
+    } else if (deltaKg < -0.5) {
+      deficit = -250;
+    } else {
+      deficit = 0;
+    }
+
+    final rawCalories = (tdeeVal - deficit).clamp(1400, 4000);
+    final roundedCalories = ((rawCalories / 10).round() * 10).clamp(1400, 4000);
+
+    // Anchor protein to target weight (~1.6 g/kg) rounded to nearest 5 g.
+    final rawProtein = (targetWeightKg * 1.6).clamp(80.0, 200.0);
+    final roundedProtein = ((rawProtein / 5).round() * 5).clamp(80, 200);
+
+    // Hydration: uric-acid minimum 3,500 ml, ~45 ml/kg rounded to nearest 250 ml.
+    final rawWater = (currentWeightKg * 45).clamp(3500.0, 5500.0);
+    final roundedWater = ((rawWater / 250).round() * 250).clamp(3500, 5500);
+
+    // Steps: scale gently between 7,500 and 9,500 based on fat-loss gap.
+    final rawSteps = deltaKg > 0.5
+        ? (7000 + (deltaKg * 60).clamp(500, 2500))
+        : 7500;
+    final roundedSteps = ((rawSteps / 500).round() * 500).clamp(7000, 10000);
+
+    return RecommendedTargets(
+      calorieTarget: roundedCalories,
+      proteinTargetG: roundedProtein,
+      dailyWaterTargetMl: roundedWater,
+      dailyStepsTarget: roundedSteps,
+      bmrKcal: bmrVal,
+      tdeeKcal: tdeeVal,
+      deficitKcal: tdeeVal - roundedCalories,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -105,6 +176,7 @@ class UserProfile {
         'dailyStepsTarget': dailyStepsTarget,
         'calorieTarget': calorieTarget,
         'proteinTargetG': proteinTargetG,
+        'autoCalculateTargets': autoCalculateTargets,
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> json) => UserProfile(
@@ -120,6 +192,7 @@ class UserProfile {
         dailyStepsTarget: json['dailyStepsTarget'] as int? ?? 8000,
         calorieTarget: json['calorieTarget'] as int? ?? 1850,
         proteinTargetG: json['proteinTargetG'] as int? ?? 120,
+        autoCalculateTargets: json['autoCalculateTargets'] as bool? ?? true,
       );
 }
 
@@ -208,15 +281,51 @@ class HydrationWindow {
 }
 
 class KitchenGuideItem {
+  final String id;
   final String name;
   final KitchenTier tier;
   final String note;
 
   const KitchenGuideItem({
+    this.id = '',
     required this.name,
     required this.tier,
     required this.note,
   });
+
+  String get effectiveId => id.isNotEmpty ? id : '${tier.name}:$name';
+
+  KitchenGuideItem copyWith({
+    String? id,
+    String? name,
+    KitchenTier? tier,
+    String? note,
+  }) {
+    return KitchenGuideItem(
+      id: id ?? effectiveId,
+      name: name ?? this.name,
+      tier: tier ?? this.tier,
+      note: note ?? this.note,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': effectiveId,
+        'name': name,
+        'tier': tier.index,
+        'note': note,
+      };
+
+  factory KitchenGuideItem.fromJson(Map<String, dynamic> json) {
+    final tierIdx =
+        (json['tier'] as int? ?? 0).clamp(0, KitchenTier.values.length - 1);
+    return KitchenGuideItem(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      tier: KitchenTier.values[tierIdx],
+      note: json['note'] as String? ?? '',
+    );
+  }
 }
 
 class ExerciseItem {
@@ -487,18 +596,22 @@ class RecompAppData {
   final WorkoutPhase activePhase;
   final bool jointFlareMode;
   final bool darkMode;
+  final int accentColorIndex;
   final Map<String, DailyLog> dailyLogs;
   final List<BiometricEntry> biometrics;
   final Map<int, List<MealItem>> customMealsByWeekday;
+  final List<KitchenGuideItem>? customKitchenGuide;
 
   const RecompAppData({
     this.profile = const UserProfile(),
     this.activePhase = WorkoutPhase.phase0,
     this.jointFlareMode = false,
     this.darkMode = false,
+    this.accentColorIndex = 0,
     this.dailyLogs = const {},
     this.biometrics = const [],
     this.customMealsByWeekday = const {},
+    this.customKitchenGuide,
   });
 
   double get latestWeightKg {
@@ -513,18 +626,25 @@ class RecompAppData {
     WorkoutPhase? activePhase,
     bool? jointFlareMode,
     bool? darkMode,
+    int? accentColorIndex,
     Map<String, DailyLog>? dailyLogs,
     List<BiometricEntry>? biometrics,
     Map<int, List<MealItem>>? customMealsByWeekday,
+    List<KitchenGuideItem>? customKitchenGuide,
+    bool clearCustomKitchenGuide = false,
   }) {
     return RecompAppData(
       profile: profile ?? this.profile,
       activePhase: activePhase ?? this.activePhase,
       jointFlareMode: jointFlareMode ?? this.jointFlareMode,
       darkMode: darkMode ?? this.darkMode,
+      accentColorIndex: accentColorIndex ?? this.accentColorIndex,
       dailyLogs: dailyLogs ?? this.dailyLogs,
       biometrics: biometrics ?? this.biometrics,
       customMealsByWeekday: customMealsByWeekday ?? this.customMealsByWeekday,
+      customKitchenGuide: clearCustomKitchenGuide
+          ? null
+          : (customKitchenGuide ?? this.customKitchenGuide),
     );
   }
 
@@ -533,11 +653,15 @@ class RecompAppData {
         'activePhase': activePhase.index,
         'jointFlareMode': jointFlareMode,
         'darkMode': darkMode,
+        'accentColorIndex': accentColorIndex,
         'dailyLogs': dailyLogs.map((k, v) => MapEntry(k, v.toJson())),
         'biometrics': biometrics.map((e) => e.toJson()).toList(),
         'customMealsByWeekday': customMealsByWeekday.map(
           (k, v) => MapEntry(k.toString(), v.map((m) => m.toJson()).toList()),
         ),
+        if (customKitchenGuide != null)
+          'customKitchenGuide':
+              customKitchenGuide!.map((e) => e.toJson()).toList(),
       });
 
   factory RecompAppData.decode(String raw) {
@@ -563,6 +687,10 @@ class RecompAppData {
             .toList();
       }
     });
+    final rawKitchen = map['customKitchenGuide'] as List<dynamic>?;
+    final kitchenGuide = rawKitchen
+        ?.map((e) => KitchenGuideItem.fromJson(e as Map<String, dynamic>))
+        .toList();
     return RecompAppData(
       profile: map['profile'] != null
           ? UserProfile.fromJson(map['profile'] as Map<String, dynamic>)
@@ -570,9 +698,11 @@ class RecompAppData {
       activePhase: WorkoutPhase.values[phaseIdx],
       jointFlareMode: map['jointFlareMode'] as bool? ?? false,
       darkMode: map['darkMode'] as bool? ?? false,
+      accentColorIndex: (map['accentColorIndex'] as int? ?? 0).clamp(0, 5),
       dailyLogs: logs,
       biometrics: bio,
       customMealsByWeekday: customMeals,
+      customKitchenGuide: kitchenGuide,
     );
   }
 }

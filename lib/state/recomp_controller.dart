@@ -29,8 +29,11 @@ class RecompController extends ChangeNotifier {
   }
 
   List<MealItem> mealsForWeekday(int weekday) {
-    return _data.customMealsByWeekday[weekday] ??
-        DefaultPlanData.mealsForWeekday(weekday);
+    return _data.customMealsByWeekday[weekday] ?? const [];
+  }
+
+  List<KitchenGuideItem> get kitchenGuideItems {
+    return _data.customKitchenGuide ?? DefaultPlanData.kitchenGuide;
   }
 
   Future<void> load() async {
@@ -110,6 +113,49 @@ class RecompController extends ChangeNotifier {
         Map<int, List<MealItem>>.from(_data.customMealsByWeekday)
           ..remove(weekday);
     _data = _data.copyWith(customMealsByWeekday: nextMap);
+    notifyListeners();
+    _save();
+  }
+
+  void loadSampleMenuForWeekday(int weekday) {
+    final nextMap =
+        Map<int, List<MealItem>>.from(_data.customMealsByWeekday);
+    nextMap[weekday] = DefaultPlanData.mealsForWeekday(weekday);
+    _data = _data.copyWith(customMealsByWeekday: nextMap);
+    notifyListeners();
+    _save();
+  }
+
+  void saveKitchenGuideItem(KitchenGuideItem item) {
+    final current = List<KitchenGuideItem>.from(kitchenGuideItems);
+    final idx =
+        current.indexWhere((e) => e.effectiveId == item.effectiveId);
+    if (idx >= 0) {
+      current[idx] = item;
+    } else {
+      current.insert(0, item);
+    }
+    _data = _data.copyWith(customKitchenGuide: current);
+    notifyListeners();
+    _save();
+  }
+
+  void deleteKitchenGuideItem(String effectiveId) {
+    final current = List<KitchenGuideItem>.from(kitchenGuideItems)
+      ..removeWhere((e) => e.effectiveId == effectiveId);
+    _data = _data.copyWith(customKitchenGuide: current);
+    notifyListeners();
+    _save();
+  }
+
+  void resetKitchenGuideToDefault() {
+    _data = _data.copyWith(clearCustomKitchenGuide: true);
+    notifyListeners();
+    _save();
+  }
+
+  void clearKitchenGuide() {
+    _data = _data.copyWith(customKitchenGuide: const []);
     notifyListeners();
     _save();
   }
@@ -253,11 +299,31 @@ class RecompController extends ChangeNotifier {
     _save();
   }
 
+  void setAccentColor(int index) {
+    _data = _data.copyWith(accentColorIndex: index.clamp(0, 5));
+    notifyListeners();
+    _save();
+  }
+
   void updateProfile(
     UserProfile profile, {
     double? currentWeightKg,
   }) {
-    _data = _data.copyWith(profile: profile);
+    var nextProfile = profile;
+    if (nextProfile.autoCalculateTargets) {
+      final effectiveWeight = currentWeightKg ?? _data.latestWeightKg;
+      final rec = nextProfile.recommendedTargets(
+        currentWeightKg: effectiveWeight,
+        targetWeightKg: nextProfile.targetWeightKg,
+      );
+      nextProfile = nextProfile.copyWith(
+        calorieTarget: rec.calorieTarget,
+        proteinTargetG: rec.proteinTargetG,
+        dailyWaterTargetMl: rec.dailyWaterTargetMl,
+        dailyStepsTarget: rec.dailyStepsTarget,
+      );
+    }
+
     if (currentWeightKg != null) {
       final nextBio = List<BiometricEntry>.from(_data.biometrics);
       final idx = nextBio.indexWhere((e) => e.date == selectedDateKey);
@@ -277,9 +343,11 @@ class RecompController extends ChangeNotifier {
         nextBio.sort((a, b) => a.date.compareTo(b.date));
       }
       _data = _data.copyWith(
-        profile: profile.copyWith(startWeightKg: currentWeightKg),
+        profile: nextProfile.copyWith(startWeightKg: currentWeightKg),
         biometrics: nextBio,
       );
+    } else {
+      _data = _data.copyWith(profile: nextProfile);
     }
     notifyListeners();
     _save();
@@ -299,7 +367,22 @@ class RecompController extends ChangeNotifier {
         uricAcidMgDl: uricAcidMgDl,
       ));
     next.sort((a, b) => a.date.compareTo(b.date));
-    _data = _data.copyWith(biometrics: next);
+
+    var nextProfile = _data.profile;
+    if (weightKg != null && nextProfile.autoCalculateTargets) {
+      final rec = nextProfile.recommendedTargets(
+        currentWeightKg: weightKg,
+        targetWeightKg: nextProfile.targetWeightKg,
+      );
+      nextProfile = nextProfile.copyWith(
+        calorieTarget: rec.calorieTarget,
+        proteinTargetG: rec.proteinTargetG,
+        dailyWaterTargetMl: rec.dailyWaterTargetMl,
+        dailyStepsTarget: rec.dailyStepsTarget,
+      );
+    }
+
+    _data = _data.copyWith(profile: nextProfile, biometrics: next);
     notifyListeners();
     _save();
   }
